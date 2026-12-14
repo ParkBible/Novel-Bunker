@@ -9,6 +9,7 @@ import { ThemeToggle } from "@/app/(shared)/components/ThemeToggle";
 import { chapterOps, projectOps, sceneOps } from "@/app/(shared)/db/operations";
 import { useTranslation } from "@/app/(shared)/i18n/TranslationProvider";
 import { HUB_URL, routes } from "@/app/(shared)/routes";
+import { useContentReplaceStore } from "@/app/(shared)/stores/contentReplaceStore";
 import { useEditorStore } from "@/app/(shared)/stores/editorStore";
 import { recentScenes } from "../dashboard/dashboardUtils";
 import { WorkCard, type WorkStats } from "./WorkCard";
@@ -31,31 +32,55 @@ export function WorksGallery() {
     const [stats, setStats] = useState<Record<number, WorkStats>>({});
     const [deleteTarget, setDeleteTarget] = useState<number | null>(null);
 
+    // Drive에서 받은 내용으로 DB를 갈아끼우는 동안엔 작품을 열거나 고치지 못하게 한다
+    // (그사이 고친 내용은 갈아끼우며 지워진다)
+    const replacing = useContentReplaceStore((s) => s.replacingCount > 0);
+
+    const mountedRef = useRef(true);
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
+
     // 작품 목록 + 카드 통계 로드. Drive에서 받은 뒤에도 다시 부르므로
-    // 겹쳐 돌면 마지막에 시작한 로드만 반영한다
-    const loadSeqRef = useRef(0);
-    const loadGallery = useCallback(async () => {
-        const seq = ++loadSeqRef.current;
-        const list = await loadProjects();
-        if (seq !== loadSeqRef.current) return;
-        setReady(true);
-        const entries = await Promise.all(
-            list.map(
-                async (p) => [p.id!, await projectOps.getStats(p.id!)] as const,
-            ),
-        );
-        if (seq === loadSeqRef.current) setStats(Object.fromEntries(entries));
+    // 겹치면 차례로 돌려 늦게 끝난 옛 로드가 새 목록을 덮지 않게 한다
+    const loadQueueRef = useRef<Promise<void>>(Promise.resolve());
+    const loadGallery = useCallback(() => {
+        const run = loadQueueRef.current.then(async () => {
+            // 다른 화면으로 넘어갔으면 목록을 다시 읽지 않는다
+            if (!mountedRef.current) return;
+            const list = await loadProjects();
+            setReady(true);
+            const entries = await Promise.all(
+                list.map(
+                    async (p) =>
+                        [p.id!, await projectOps.getStats(p.id!)] as const,
+                ),
+            );
+            setStats(Object.fromEntries(entries));
+        });
+        loadQueueRef.current = run.catch(() => {});
+        return run;
     }, [loadProjects]);
 
     useEffect(() => {
         void loadGallery();
     }, [loadGallery]);
 
-    // Drive에서 받아 DB가 바뀐 뒤. 에디터에서 넘어왔으면 메모리에 남은 작품 데이터도
-    // 다시 읽는다 — 안 그러면 그 작품을 다시 열 때 받기 전 내용이 그대로 보인다
+    // Drive에서 받아 DB가 바뀐 뒤. 메모리에 작품 데이터가 있으면(에디터에서 넘어왔거나
+    // 받는 사이 작품을 열었으면) 그것도 다시 읽는다. 백업에 기록된 활성 작품이 아니라
+    // 지금 메모리의 활성 작품을 읽어야, 이 화면을 떠난 뒤 끝나도 열린 에디터가 엉뚱한 작품으로 바뀌지 않는다
     const reloadAfterReplace = useCallback(async () => {
-        if (useEditorStore.getState().isInitialized) await loadData();
-        await loadGallery();
+        const { isInitialized, activeProjectId } = useEditorStore.getState();
+        try {
+            if (isInitialized && activeProjectId !== null) {
+                await loadData(activeProjectId);
+            }
+        } finally {
+            await loadGallery();
+        }
     }, [loadData, loadGallery]);
 
     // 마지막으로 고친 씬이 있으면 그 자리로 연다 (대시보드 '이어 쓰기'와 같은 기준)
@@ -106,7 +131,8 @@ export function WorksGallery() {
                         <button
                             type="button"
                             onClick={handleNewWork}
-                            className="inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+                            disabled={replacing}
+                            className="inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
                         >
                             <Plus className="h-4 w-4" />
                             {t("gallery_newWork")}
@@ -125,7 +151,11 @@ export function WorksGallery() {
                         {t("gallery_empty")}
                     </p>
                 ) : (
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <div
+                        inert={replacing}
+                        aria-busy={replacing}
+                        className={`grid gap-4 transition-opacity sm:grid-cols-2 lg:grid-cols-3 ${replacing ? "opacity-50" : ""}`}
+                    >
                         {sorted.map((p) => (
                             <WorkCard
                                 key={p.id}
