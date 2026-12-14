@@ -1,20 +1,18 @@
-import { ChapterLayout } from "./components/ChapterLayout";
+import { redirect } from "next/navigation";
+import { routes } from "@/app/(shared)/routes";
+import { LegacyChapterRedirect } from "./LegacyChapterRedirect";
 
-interface ChapterPageProps {
+interface LegacyChapterPageProps {
     params: Promise<{ id: string }>;
 }
 
-export default async function ChapterPage({ params }: ChapterPageProps) {
+// 챕터가 어느 작품의 몇 번째인지는 브라우저(IndexedDB)에만 있어 클라이언트에서 넘긴다
+export default async function LegacyChapterPage({
+    params,
+}: LegacyChapterPageProps) {
     const { id } = await params;
     const chapterId = Number.parseInt(id, 10);
+    if (Number.isNaN(chapterId)) redirect(routes.home);
 
-    if (Number.isNaN(chapterId)) {
-        return (
-            <div className="flex h-screen items-center justify-center bg-zinc-50 dark:bg-black">
-                <p className="text-zinc-500">잘못된 챕터 ID입니다.</p>
-            </div>
-        );
-    }
-
-    return <ChapterLayout chapterId={chapterId} />;
+    return <LegacyChapterRedirect chapterId={chapterId} />;
 }

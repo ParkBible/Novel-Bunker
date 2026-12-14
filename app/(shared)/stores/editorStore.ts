@@ -60,7 +60,6 @@ interface EditorState {
     deleteProject: (id: number) => Promise<void>;
     renameProject: (id: number, title: string) => Promise<void>;
     reorderProjects: (activeId: number, overId: number) => Promise<void>;
-    setActiveProject: (id: number) => Promise<void>;
     updateSynopsis: (synopsis: string) => Promise<void>;
     addChapter: (title: string) => Promise<number>;
     setAiModel: (model: AiModelId) => Promise<void>;
@@ -349,11 +348,6 @@ export const useEditorStore = create<EditorState>((set, get) => ({
             ),
         );
         set({ projects: reordered.map((p, i) => ({ ...p, order: i })) });
-    },
-
-    setActiveProject: async (id) => {
-        await settingsOps.set("activeProjectId", String(id));
-        set({ activeProjectId: id });
     },
 
     updateSynopsis: async (synopsis) => {

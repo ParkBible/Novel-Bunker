@@ -3,8 +3,8 @@
 import { History } from "lucide-react";
 import Link from "next/link";
 import { useTranslation } from "@/app/(shared)/i18n/TranslationProvider";
-import { routes } from "@/app/(shared)/routes";
 import { useEditorStore } from "@/app/(shared)/stores/editorStore";
+import { chapterHref } from "@/app/(shared)/utils/chapterOrder";
 import { DashboardCard } from "./DashboardCard";
 import { recentScenes, stripTags } from "./dashboardUtils";
 
@@ -47,7 +47,10 @@ export function RecentScenes() {
                         return (
                             <li key={scene.id}>
                                 <Link
-                                    href={routes.chapter(scene.chapterId)}
+                                    href={chapterHref(
+                                        chapters,
+                                        scene.chapterId,
+                                    )}
                                     onClick={() =>
                                         setSelectedSceneId(scene.id ?? null)
                                     }

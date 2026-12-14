@@ -1,16 +1,18 @@
 "use client";
 
 import { Cloud, History, Laptop, RotateCcw, Save, X } from "lucide-react";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { type BackupData, collectLocalData } from "@/app/(shared)/db/backup";
 import { chapterOps } from "@/app/(shared)/db/operations";
 import { snapshotOps } from "@/app/(shared)/db/snapshots";
+import { useCurrentChapterId } from "@/app/(shared)/hooks/useCurrentChapterId";
 import { useTranslation } from "@/app/(shared)/i18n/TranslationProvider";
 import type { TranslationKey } from "@/app/(shared)/i18n/translations";
 import { routes } from "@/app/(shared)/routes";
 import { replaceContent } from "@/app/(shared)/stores/contentReplaceStore";
 import { useEditorStore } from "@/app/(shared)/stores/editorStore";
+import { chapterHref } from "@/app/(shared)/utils/chapterOrder";
 import {
     type CharacterFieldKey,
     diffCharacters,
@@ -144,7 +146,7 @@ interface CompareResult {
 
 export function VersionHistoryModal({ onClose }: Props) {
     const t = useTranslation();
-    const params = useParams();
+    const currentChapterId = useCurrentChapterId();
     const router = useRouter();
     const { loadData } = useEditorStore();
 
@@ -259,10 +261,6 @@ export function VersionHistoryModal({ onClose }: Props) {
                 // 보고 있던 챕터가 복원 데이터에 그대로 있으면 그 작품을 유지
                 // 로드해 현재 위치를 지킨다. 사라졌을 때만 활성 작품을 로드하고
                 // 안전한 경로로 이동. (다른 작품/첫 작품으로 튕기는 문제 방지)
-                const currentChapterId =
-                    typeof params.id === "string"
-                        ? Number.parseInt(params.id, 10)
-                        : null;
                 const survivingProjectId =
                     currentChapterId !== null
                         ? await chapterOps.getProjectId(currentChapterId)
@@ -276,7 +274,12 @@ export function VersionHistoryModal({ onClose }: Props) {
                         const firstChapter = [...restoredChapters].sort(
                             (a, b) => a.order - b.order,
                         )[0];
-                        router.push(routes.chapter(firstChapter.id as number));
+                        router.push(
+                            chapterHref(
+                                restoredChapters,
+                                firstChapter.id as number,
+                            ),
+                        );
                     } else {
                         router.push(routes.home);
                     }

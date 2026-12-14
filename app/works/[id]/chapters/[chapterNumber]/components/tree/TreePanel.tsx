@@ -16,12 +16,13 @@ import {
     verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { Download, History } from "lucide-react";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { DriveSync } from "@/app/(shared)/components/DriveSync";
+import { useCurrentChapterId } from "@/app/(shared)/hooks/useCurrentChapterId";
 import { useTranslation } from "@/app/(shared)/i18n/TranslationProvider";
-import { routes } from "@/app/(shared)/routes";
 import { useEditorStore } from "@/app/(shared)/stores/editorStore";
+import { chapterHref, sortChapters } from "@/app/(shared)/utils/chapterOrder";
 import { CharacterSummaryContent } from "@/app/components/dashboard/CharacterSummary";
 import { ChapterItem } from "./ChapterItem";
 import { ExportModal } from "./ExportModal";
@@ -36,7 +37,6 @@ interface TreePanelProps {
 
 export function TreePanel({ onSceneSelect }: TreePanelProps) {
     const router = useRouter();
-    const params = useParams();
     const t = useTranslation();
     const {
         chapters,
@@ -76,25 +76,22 @@ export function TreePanel({ onSceneSelect }: TreePanelProps) {
     };
 
     const sortedChapters = useMemo(
-        () =>
-            chapters
-                .filter((c) => c.id != null)
-                .sort((a, b) => a.order - b.order),
+        () => sortChapters(chapters.filter((c) => c.id != null)),
         [chapters],
     );
 
-    const currentChapterId = params.id
-        ? Number.parseInt(params.id as string, 10)
-        : null;
+    const currentChapterId = useCurrentChapterId();
 
     const handleAddChapter = async () => {
         const newChapterId = await addChapter(`챕터 ${chapters.length + 1}`);
-        router.push(routes.chapter(newChapterId));
+        router.push(
+            chapterHref(useEditorStore.getState().chapters, newChapterId),
+        );
     };
 
     const handleChapterClick = (chapterId: number) => {
         setSelectedSceneId(null);
-        router.push(routes.chapter(chapterId));
+        router.push(chapterHref(chapters, chapterId));
     };
 
     const handleSceneClick = (sceneId: number, chapterId: number) => {
@@ -102,7 +99,7 @@ export function TreePanel({ onSceneSelect }: TreePanelProps) {
         onSceneSelect?.();
 
         if (currentChapterId !== chapterId) {
-            router.push(routes.chapter(chapterId));
+            router.push(chapterHref(chapters, chapterId));
         }
     };
 

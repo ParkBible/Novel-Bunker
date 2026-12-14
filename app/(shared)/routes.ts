@@ -1,8 +1,9 @@
 export const routes = {
     home: "/", // 작품 갤러리
     work: (id: number) => `/works/${id}`, // 작품별 개요(대시보드)
-    chapter: (id: number) => `/chapter/${id}`,
-    chapterPrefix: "/chapter/",
+    // 번호는 챕터 id가 아니라 작품 목차에서의 순서(1부터). 주소는 utils/chapterOrder의 chapterHref로 만든다
+    chapter: (workId: number, chapterNumber: number) =>
+        `/works/${workId}/chapters/${chapterNumber}`,
 } as const;
 
 // 내 서비스 모음 대시보드 (Park-Hub)

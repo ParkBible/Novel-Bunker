@@ -3,8 +3,8 @@
 import { PenTool } from "lucide-react";
 import Link from "next/link";
 import { useTranslation } from "@/app/(shared)/i18n/TranslationProvider";
-import { routes } from "@/app/(shared)/routes";
 import { useEditorStore } from "@/app/(shared)/stores/editorStore";
+import { chapterHref } from "@/app/(shared)/utils/chapterOrder";
 import { recentScenes } from "./dashboardUtils";
 
 export function DashboardHeader() {
@@ -23,7 +23,7 @@ export function DashboardHeader() {
             </h1>
             {targetChapterId && (
                 <Link
-                    href={routes.chapter(targetChapterId)}
+                    href={chapterHref(chapters, targetChapterId)}
                     onClick={() => setSelectedSceneId(lastScene?.id ?? null)}
                     className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
                 >
