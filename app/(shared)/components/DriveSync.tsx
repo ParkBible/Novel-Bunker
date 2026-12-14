@@ -48,7 +48,16 @@ type DownloadPreview =
     | { state: "error" }
     | { state: "ready"; diffs: ProjectDiff[]; remote: RemoteBackup };
 
-export function DriveSync() {
+interface DriveSyncProps {
+    /** 받기·복원 뒤 화면 데이터를 다시 불러온다. 없으면 에디터 기준(보던 챕터 유지) */
+    reloadAfterReplace?: () => Promise<void>;
+    className?: string;
+}
+
+export function DriveSync({
+    reloadAfterReplace,
+    className = "border-t border-zinc-200 px-3 py-2 dark:border-zinc-800",
+}: DriveSyncProps) {
     const t = useTranslation();
     const [confirmKind, setConfirmKind] = useState<ConfirmKind>(null);
     const [uploadConfirm, setUploadConfirm] = useState<UploadConfirmState>({
@@ -75,7 +84,7 @@ export function DriveSync() {
         fetchRemote,
         keepLocal,
         disconnect,
-    } = useGoogleDrive();
+    } = useGoogleDrive({ reloadAfterReplace });
 
     const [, forceUpdate] = useState(0);
     useEffect(() => {
@@ -159,7 +168,7 @@ export function DriveSync() {
 
     return (
         <>
-            <div className="border-t border-zinc-200 px-3 py-2 dark:border-zinc-800">
+            <div className={className}>
                 <div className="mb-1.5 flex items-start justify-between">
                     <div className="flex flex-col">
                         <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">

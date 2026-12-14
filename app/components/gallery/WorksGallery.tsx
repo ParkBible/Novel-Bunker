@@ -2,12 +2,14 @@
 
 import { LayoutGrid, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/app/(shared)/components/ConfirmDialog";
+import { DriveSync } from "@/app/(shared)/components/DriveSync";
 import { ThemeToggle } from "@/app/(shared)/components/ThemeToggle";
 import { chapterOps, projectOps, sceneOps } from "@/app/(shared)/db/operations";
 import { useTranslation } from "@/app/(shared)/i18n/TranslationProvider";
 import { HUB_URL, routes } from "@/app/(shared)/routes";
+import { useContentReplaceStore } from "@/app/(shared)/stores/contentReplaceStore";
 import { useEditorStore } from "@/app/(shared)/stores/editorStore";
 import { recentScenes } from "../dashboard/dashboardUtils";
 import { WorkCard, type WorkStats } from "./WorkCard";
@@ -18,6 +20,7 @@ export function WorksGallery() {
     const {
         projects,
         loadProjects,
+        loadData,
         addProject,
         renameProject,
         deleteProject,
@@ -29,12 +32,26 @@ export function WorksGallery() {
     const [stats, setStats] = useState<Record<number, WorkStats>>({});
     const [deleteTarget, setDeleteTarget] = useState<number | null>(null);
 
-    // 작품 목록 + 카드 통계 로드
+    // Drive에서 받은 내용으로 DB를 갈아끼우는 동안엔 작품을 열거나 고치지 못하게 한다
+    // (그사이 고친 내용은 갈아끼우며 지워진다)
+    const replacing = useContentReplaceStore((s) => s.replacingCount > 0);
+
+    const mountedRef = useRef(true);
     useEffect(() => {
-        let cancelled = false;
-        (async () => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
+
+    // 작품 목록 + 카드 통계 로드. Drive에서 받은 뒤에도 다시 부르므로
+    // 겹치면 차례로 돌려 늦게 끝난 옛 로드가 새 목록을 덮지 않게 한다
+    const loadQueueRef = useRef<Promise<void>>(Promise.resolve());
+    const loadGallery = useCallback(() => {
+        const run = loadQueueRef.current.then(async () => {
+            // 다른 화면으로 넘어갔으면 목록을 다시 읽지 않는다
+            if (!mountedRef.current) return;
             const list = await loadProjects();
-            if (cancelled) return;
             setReady(true);
             const entries = await Promise.all(
                 list.map(
@@ -42,12 +59,29 @@ export function WorksGallery() {
                         [p.id!, await projectOps.getStats(p.id!)] as const,
                 ),
             );
-            if (!cancelled) setStats(Object.fromEntries(entries));
-        })();
-        return () => {
-            cancelled = true;
-        };
+            setStats(Object.fromEntries(entries));
+        });
+        loadQueueRef.current = run.catch(() => {});
+        return run;
     }, [loadProjects]);
+
+    useEffect(() => {
+        void loadGallery();
+    }, [loadGallery]);
+
+    // Drive에서 받아 DB가 바뀐 뒤. 메모리에 작품 데이터가 있으면(에디터에서 넘어왔거나
+    // 받는 사이 작품을 열었으면) 그것도 다시 읽는다. 백업에 기록된 활성 작품이 아니라
+    // 지금 메모리의 활성 작품을 읽어야, 이 화면을 떠난 뒤 끝나도 열린 에디터가 엉뚱한 작품으로 바뀌지 않는다
+    const reloadAfterReplace = useCallback(async () => {
+        const { isInitialized, activeProjectId } = useEditorStore.getState();
+        try {
+            if (isInitialized && activeProjectId !== null) {
+                await loadData(activeProjectId);
+            }
+        } finally {
+            await loadGallery();
+        }
+    }, [loadData, loadGallery]);
 
     // 마지막으로 고친 씬이 있으면 그 자리로 연다 (대시보드 '이어 쓰기'와 같은 기준)
     const openProject = async (projectId: number) => {
@@ -97,7 +131,8 @@ export function WorksGallery() {
                         <button
                             type="button"
                             onClick={handleNewWork}
-                            className="inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+                            disabled={replacing}
+                            className="inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
                         >
                             <Plus className="h-4 w-4" />
                             {t("gallery_newWork")}
@@ -105,12 +140,22 @@ export function WorksGallery() {
                     </div>
                 </div>
 
+                {/* Drive 백업은 모든 작품을 한 파일로 다루므로 목록에서 바로 올리고 받는다 */}
+                <DriveSync
+                    reloadAfterReplace={reloadAfterReplace}
+                    className="rounded-xl border border-zinc-200 bg-white px-4 py-3 sm:max-w-sm dark:border-zinc-800 dark:bg-zinc-950"
+                />
+
                 {ready && sorted.length === 0 ? (
                     <p className="rounded-xl border border-dashed border-zinc-300 py-16 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
                         {t("gallery_empty")}
                     </p>
                 ) : (
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <div
+                        inert={replacing}
+                        aria-busy={replacing}
+                        className={`grid gap-4 transition-opacity sm:grid-cols-2 lg:grid-cols-3 ${replacing ? "opacity-50" : ""}`}
+                    >
                         {sorted.map((p) => (
                             <WorkCard
                                 key={p.id}

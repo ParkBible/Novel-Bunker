@@ -37,7 +37,15 @@ import { useDriveAutoUpload } from "./useDriveAutoUpload";
 
 type SyncStatus = "idle" | "syncing" | "success" | "error";
 
-export function useGoogleDrive() {
+interface Options {
+    /**
+     * 받기·복원·자동 받기로 DB가 바뀐 뒤 화면 데이터를 다시 불러온다.
+     * 없으면 에디터 기준으로 보던 챕터 자리를 지키며 다시 불러온다.
+     */
+    reloadAfterReplace?: () => Promise<void>;
+}
+
+export function useGoogleDrive(options: Options = {}) {
     const t = useTranslation();
     const [isConnected, setIsConnected] = useState(false);
     // refresh 쿠키는 있지만 세션이 없어 무음 갱신이 거절된 경우 (기존 Drive 사용자 등)
@@ -95,6 +103,8 @@ export function useGoogleDrive() {
         await loadData();
         navigateAfterRestore();
     }, [params, loadData, navigateAfterRestore]);
+    const reloadAfterReplace =
+        options.reloadAfterReplace ?? reloadPreservingLocation;
 
     // 언마운트 후 setState 방지용 플래그
     const isMountedRef = useRef(true);
@@ -141,7 +151,7 @@ export function useGoogleDrive() {
     }, []);
 
     const { syncNow } = useDriveAutoUpload({
-        reloadAfterPull: reloadPreservingLocation,
+        reloadAfterPull: reloadAfterReplace,
         canReconnect: () => isConnectedRef.current,
         onReconnected: () => {
             if (!isMountedRef.current) return;
@@ -230,10 +240,10 @@ export function useGoogleDrive() {
                         prefetched,
                         t("version_beforeDriveDownload"),
                     );
-                    await reloadPreservingLocation();
+                    await reloadAfterReplace();
                 }),
             ),
-        [withSync, reloadPreservingLocation, t],
+        [withSync, reloadAfterReplace, t],
     );
 
     // 받기 전 변경사항 미리보기용 — 로컬에는 아무것도 적용하지 않는다
@@ -321,10 +331,10 @@ export function useGoogleDrive() {
                 replaceContent(async () => {
                     await preserveLocalOnDrive("restore");
                     await restoreSnapshotFn(fileId);
-                    await reloadPreservingLocation();
+                    await reloadAfterReplace();
                 }),
             ),
-        [withSync, reloadPreservingLocation],
+        [withSync, reloadAfterReplace],
     );
 
     const deleteSnapshot = useCallback(

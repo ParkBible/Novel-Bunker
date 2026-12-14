@@ -270,7 +270,9 @@ export function useDriveAutoUpload(options: Options = {}) {
         // 이전 화면/세션에서 못 올린 변경이 남아 있으면 이어서 올린다
         if (getUnsyncedSince()) autoUpload();
         const unsubscribe = useEditorStore.subscribe((state, prevState) => {
+            // projects: 갤러리에서 작품 이름 변경·삭제는 이것만 바뀐다
             const changed =
+                state.projects !== prevState.projects ||
                 state.chapters !== prevState.chapters ||
                 state.scenes !== prevState.scenes ||
                 state.characters !== prevState.characters ||

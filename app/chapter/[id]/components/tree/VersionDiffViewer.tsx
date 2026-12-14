@@ -1,5 +1,6 @@
 "use client";
 
+import { DiffLines } from "@/app/(shared)/components/DiffLines";
 import { useTranslation } from "@/app/(shared)/i18n/TranslationProvider";
 import type {
     DiffLine,
@@ -7,7 +8,6 @@ import type {
     SceneDiff,
     SceneStatus,
 } from "@/app/(shared)/utils/diff";
-import { DiffLines } from "./DiffLines";
 
 interface Props {
     scenes: SceneDiff[];
