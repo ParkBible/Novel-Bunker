@@ -1,14 +1,9 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { chapterOps } from "../db/operations";
 import { useTranslation } from "../i18n/TranslationProvider";
-import { routes } from "../routes";
 import { replaceContent } from "../stores/contentReplaceStore";
 import { useDriveSyncStore } from "../stores/driveSyncStore";
-import { useEditorStore } from "../stores/editorStore";
-import { chapterHref, sortChapters } from "../utils/chapterOrder";
 import {
     clearAccessToken,
     clearUnsyncedChanges,
@@ -34,15 +29,15 @@ import {
     takePendingActionFor,
     tryRefreshTokenSilently,
 } from "../utils/googleDrive";
-import { useCurrentChapterId } from "./useCurrentChapterId";
 import { useDriveAutoUpload } from "./useDriveAutoUpload";
+import { useReloadEditorAfterReplace } from "./useReloadEditorAfterReplace";
 
 type SyncStatus = "idle" | "syncing" | "success" | "error";
 
 interface Options {
     /**
      * 받기·복원·자동 받기로 DB가 바뀐 뒤 화면 데이터를 다시 불러온다.
-     * 없으면 에디터 기준으로 보던 챕터 자리를 지키며 다시 불러온다.
+     * 없으면 에디터 기준으로 보던 작품을 다시 불러온다.
      */
     reloadAfterReplace?: () => Promise<void>;
 }
@@ -61,48 +56,8 @@ export function useGoogleDrive(options: Options = {}) {
     const autoPulledAt = useDriveSyncStore((s) => s.autoPulledAt);
     const clearRemoteStale = useDriveSyncStore((s) => s.clearRemoteStale);
     const setAutoPulled = useDriveSyncStore((s) => s.setAutoPulled);
-    const { loadData } = useEditorStore();
-    const router = useRouter();
-    const currentChapterId = useCurrentChapterId();
-
-    // 다운로드/복원으로 DB가 교체된 뒤, 보고 있던 챕터가 사라졌으면
-    // 로드된 작품의 첫 챕터(없으면 홈)로 이동한다. 유효하면 현재 위치 유지
-    // (목차 순서가 바뀌었으면 주소 번호는 에디터 화면이 고친다).
-    const navigateAfterRestore = useCallback(() => {
-        const chapters = useEditorStore.getState().chapters;
-        if (
-            currentChapterId !== null &&
-            chapters.some((c) => c.id === currentChapterId)
-        ) {
-            return;
-        }
-        const first = sortChapters(chapters)[0];
-        router.push(
-            first?.id !== undefined
-                ? chapterHref(chapters, first.id)
-                : routes.home,
-        );
-    }, [currentChapterId, router]);
-
-    // 다운로드/복원으로 DB가 교체된 뒤의 재로드.
-    // 보고 있던 챕터가 교체된 데이터에 그대로 남아 있으면 그 챕터가 속한
-    // 작품을 로드해 현재 위치를 유지한다. (백업에 저장된 activeProjectId가
-    // 다른 작품이어도 보던 작품에서 튕겨 첫 작품으로 이동하지 않도록)
-    // 현재 챕터가 사라졌을 때만 백업의 활성 작품을 로드하고 유효한 위치로 이동.
-    const reloadPreservingLocation = useCallback(async () => {
-        const survivingProjectId =
-            currentChapterId !== null
-                ? await chapterOps.getProjectId(currentChapterId)
-                : undefined;
-        if (survivingProjectId !== undefined) {
-            await loadData(survivingProjectId);
-            return;
-        }
-        await loadData();
-        navigateAfterRestore();
-    }, [currentChapterId, loadData, navigateAfterRestore]);
-    const reloadAfterReplace =
-        options.reloadAfterReplace ?? reloadPreservingLocation;
+    const reloadEditor = useReloadEditorAfterReplace();
+    const reloadAfterReplace = options.reloadAfterReplace ?? reloadEditor;
 
     // 언마운트 후 setState 방지용 플래그
     const isMountedRef = useRef(true);

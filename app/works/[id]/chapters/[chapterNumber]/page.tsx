@@ -17,10 +17,10 @@ export default async function ChapterPage({ params }: ChapterPageProps) {
         );
     }
 
-    // 주소가 바뀌면 새로 마운트해 그 번호의 챕터부터 다시 찾는다
+    // 작품이 바뀌면 새로 마운트한다. 같은 작품 안의 번호 변경은 ChapterRoute가 주소창을 보고 따라간다
     return (
         <ChapterRoute
-            key={`${projectId}:${number}`}
+            key={projectId}
             projectId={projectId}
             chapterNumber={number}
         />

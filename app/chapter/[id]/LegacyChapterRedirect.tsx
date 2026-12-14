@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { chapterOps } from "@/app/(shared)/db/operations";
 import { useTranslation } from "@/app/(shared)/i18n/TranslationProvider";
+import { routes } from "@/app/(shared)/routes";
 import { chapterHref } from "@/app/(shared)/utils/chapterOrder";
 
 interface LegacyChapterRedirectProps {
@@ -21,12 +22,18 @@ export function LegacyChapterRedirect({
     useEffect(() => {
         let cancelled = false;
         (async () => {
-            const projectId = await chapterOps.getProjectId(chapterId);
-            const chapters =
-                projectId !== undefined
-                    ? await chapterOps.getAll(projectId)
-                    : [];
-            if (!cancelled) router.replace(chapterHref(chapters, chapterId));
+            let href: string = routes.home;
+            try {
+                const projectId = await chapterOps.getProjectId(chapterId);
+                const chapters =
+                    projectId !== undefined
+                        ? await chapterOps.getAll(projectId)
+                        : [];
+                href = chapterHref(chapters, chapterId);
+            } catch {
+                // DB를 못 읽으면 로딩 화면에 멈춰 있지 않게 작품 목록으로
+            }
+            if (!cancelled) router.replace(href);
         })();
         return () => {
             cancelled = true;

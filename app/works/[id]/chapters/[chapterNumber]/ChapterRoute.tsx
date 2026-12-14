@@ -1,7 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { projectOps } from "@/app/(shared)/db/operations";
 import { CurrentChapterProvider } from "@/app/(shared)/hooks/useCurrentChapterId";
 import { useTranslation } from "@/app/(shared)/i18n/TranslationProvider";
 import { routes } from "@/app/(shared)/routes";
@@ -16,10 +17,15 @@ interface ChapterRouteProps {
 
 // 주소의 챕터 번호(목차 순서)로 챕터를 찾아 에디터를 연다. 연 뒤에는 id로 붙잡아 두고,
 // 순서 변경·삭제·Drive 받기로 목차가 바뀌면 주소 번호를 그 챕터의 새 순서로 고친다.
-// (주소가 바뀌면 page에서 새로 마운트한다)
+// 작품 데이터는 여기서만 불러온다.
 export function ChapterRoute({ projectId, chapterNumber }: ChapterRouteProps) {
     const t = useTranslation();
     const router = useRouter();
+    // 이 화면이 직접 고친 번호까지 반영되도록 주소창에서 읽는다
+    const pathname = usePathname();
+    const parsed = Number.parseInt(pathname.split("/").at(-1) ?? "", 10);
+    const urlNumber = Number.isNaN(parsed) ? chapterNumber : parsed;
+
     const chapters = useEditorStore((s) => s.chapters);
     const activeProjectId = useEditorStore((s) => s.activeProjectId);
     const isInitialized = useEditorStore((s) => s.isInitialized);
@@ -33,49 +39,66 @@ export function ChapterRoute({ projectId, chapterNumber }: ChapterRouteProps) {
     const [chapterId, setChapterId] = useState<number | null>(() => {
         const s = useEditorStore.getState();
         if (!s.isInitialized || s.activeProjectId !== projectId) return null;
-        return sortChapters(s.chapters)[chapterNumber - 1]?.id ?? null;
+        return sortChapters(s.chapters)[urlNumber - 1]?.id ?? null;
     });
+    // 지금 chapterId가 어느 주소 번호에서 정해졌는지. 다르면 사용자가 다른 번호로 이동한 것
+    const resolvedNumberRef = useRef(chapterId === null ? null : urlNumber);
+    // 이번 화면에서 DB를 새로 읽었는지 (주소의 번호가 목차에 없을 때 한 번만 다시 읽는다)
+    const refreshedRef = useRef(false);
 
+    // 처음 열었거나, 다른 작품 로드(이전 화면의 늦은 로드, Drive 받기)가 덮어썼으면 다시 불러온다
     useEffect(() => {
-        const s = useEditorStore.getState();
-        if (s.isInitialized && s.activeProjectId === projectId) return;
+        if (loaded) return;
         let cancelled = false;
         (async () => {
-            await loadData(projectId);
-            // 없는 작품이면 loadData가 다른 작품을 불러온다
-            if (
-                !cancelled &&
-                useEditorStore.getState().activeProjectId !== projectId
-            ) {
-                router.replace(routes.home);
+            if (!(await projectOps.get(projectId))) {
+                if (!cancelled) router.replace(routes.home);
+                return;
             }
+            if (cancelled) return;
+            refreshedRef.current = true;
+            await loadData(projectId);
         })();
         return () => {
             cancelled = true;
         };
-    }, [projectId, loadData, router]);
+    }, [loaded, projectId, loadData, router]);
 
     useEffect(() => {
         if (!loaded) return;
-        const index = sorted.findIndex((c) => c.id === chapterId);
-        if (index !== -1) {
-            if (index + 1 !== chapterNumber) {
-                router.replace(routes.chapter(projectId, index + 1));
+        if (resolvedNumberRef.current !== urlNumber) {
+            const target = sorted[urlNumber - 1];
+            if (target?.id !== undefined) {
+                resolvedNumberRef.current = urlNumber;
+                setChapterId(target.id);
+            } else if (!refreshedRef.current) {
+                // 메모리가 낡았을 수 있다 (예: 작품 목록에서 챕터를 새로 만듦)
+                refreshedRef.current = true;
+                void loadData(projectId);
+            } else {
+                router.replace(routes.work(projectId));
             }
             return;
         }
-        if (chapterId === null) {
-            // 그 번호의 챕터가 없는 주소면 작품 개요로
-            const target = sorted[chapterNumber - 1];
-            if (target?.id !== undefined) setChapterId(target.id);
-            else router.replace(routes.work(projectId));
+        const index = sorted.findIndex((c) => c.id === chapterId);
+        if (index === -1) {
+            // 보던 챕터가 사라졌으면 그 자리를 이어받은 챕터로. 챕터가 하나도 안 남았으면
+            // 그대로 두어 '챕터를 찾을 수 없습니다'와 목차(새 챕터 추가)를 보인다
+            const successor = sorted[urlNumber - 1] ?? sorted.at(-1);
+            if (successor?.id !== undefined) setChapterId(successor.id);
             return;
         }
-        // 보던 챕터가 사라졌으면 그 자리를 이어받은 챕터로. 챕터가 하나도 안 남았으면
-        // 그대로 두어 '챕터를 찾을 수 없습니다'와 목차(새 챕터 추가)를 보인다
-        const successor = sorted[chapterNumber - 1] ?? sorted.at(-1);
-        if (successor?.id !== undefined) setChapterId(successor.id);
-    }, [loaded, sorted, chapterId, chapterNumber, projectId, router]);
+        if (index + 1 !== urlNumber) {
+            // 주소창만 고친다. Next 이동을 쓰면 에디터가 통째로 다시 그려져
+            // 쓰던 AI 채팅·스크롤·열린 창이 사라진다
+            resolvedNumberRef.current = index + 1;
+            window.history.replaceState(
+                null,
+                "",
+                routes.chapter(projectId, index + 1),
+            );
+        }
+    }, [loaded, sorted, chapterId, urlNumber, projectId, loadData, router]);
 
     if (chapterId === null) {
         return (

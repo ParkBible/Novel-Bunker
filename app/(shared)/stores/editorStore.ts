@@ -17,6 +17,7 @@ import {
     settingsOps,
 } from "../db/operations";
 import { type AiModelId, DEFAULT_AI_MODEL, isAiModelId } from "../routes";
+import { sortChapters } from "../utils/chapterOrder";
 import { initializeDemoData } from "../utils/demoData";
 
 const AI_MODEL_SETTING_KEY = "aiModel";
@@ -53,7 +54,6 @@ interface EditorState {
     loadProjects: () => Promise<Project[]>;
     // projectId 생략 시 현재 활성 작품(없으면 첫 작품)을 로드
     loadData: (projectId?: number) => Promise<void>;
-    loadDataForChapter: (chapterId: number) => Promise<void>;
     addProject: (
         title: string,
     ) => Promise<{ projectId: number; firstChapterId: number }>;
@@ -286,23 +286,6 @@ export const useEditorStore = create<EditorState>((set, get) => ({
             // DB에서 불러온 레코드이므로 id는 항상 존재
             expandedChapterIds: new Set(chapters.map((c) => c.id!)),
         });
-    },
-
-    // 챕터 id로 소속 작품을 찾아 로드 (딥링크/작품 전환 안전성)
-    loadDataForChapter: async (chapterId) => {
-        const projectId = await chapterOps.getProjectId(chapterId);
-        if (projectId === undefined) {
-            set({ isInitialized: true });
-            return;
-        }
-        if (
-            get().isInitialized &&
-            get().activeProjectId === projectId &&
-            get().chapters.some((c) => c.id === chapterId)
-        ) {
-            return; // 이미 해당 작품이 로드됨
-        }
-        await get().loadData(projectId);
     },
 
     addProject: async (title) => {
@@ -687,8 +670,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
     // Reorder actions
     reorderChapters: async (activeId, overId) => {
-        const { chapters } = get();
-        const sorted = [...chapters].sort((a, b) => a.order - b.order);
+        // 목차·주소 번호와 같은 기준으로 세어야 끌어 놓은 자리가 맞는다
+        const sorted = sortChapters(get().chapters);
 
         const oldIndex = sorted.findIndex((c) => c.id === activeId);
         const newIndex = sorted.findIndex((c) => c.id === overId);
