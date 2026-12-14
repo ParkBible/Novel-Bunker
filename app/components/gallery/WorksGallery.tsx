@@ -2,8 +2,9 @@
 
 import { LayoutGrid, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/app/(shared)/components/ConfirmDialog";
+import { DriveSync } from "@/app/(shared)/components/DriveSync";
 import { ThemeToggle } from "@/app/(shared)/components/ThemeToggle";
 import { chapterOps, projectOps, sceneOps } from "@/app/(shared)/db/operations";
 import { useTranslation } from "@/app/(shared)/i18n/TranslationProvider";
@@ -18,6 +19,7 @@ export function WorksGallery() {
     const {
         projects,
         loadProjects,
+        loadData,
         addProject,
         renameProject,
         deleteProject,
@@ -29,25 +31,32 @@ export function WorksGallery() {
     const [stats, setStats] = useState<Record<number, WorkStats>>({});
     const [deleteTarget, setDeleteTarget] = useState<number | null>(null);
 
-    // 작품 목록 + 카드 통계 로드
-    useEffect(() => {
-        let cancelled = false;
-        (async () => {
-            const list = await loadProjects();
-            if (cancelled) return;
-            setReady(true);
-            const entries = await Promise.all(
-                list.map(
-                    async (p) =>
-                        [p.id!, await projectOps.getStats(p.id!)] as const,
-                ),
-            );
-            if (!cancelled) setStats(Object.fromEntries(entries));
-        })();
-        return () => {
-            cancelled = true;
-        };
+    // 작품 목록 + 카드 통계 로드. Drive에서 받은 뒤에도 다시 부르므로
+    // 겹쳐 돌면 마지막에 시작한 로드만 반영한다
+    const loadSeqRef = useRef(0);
+    const loadGallery = useCallback(async () => {
+        const seq = ++loadSeqRef.current;
+        const list = await loadProjects();
+        if (seq !== loadSeqRef.current) return;
+        setReady(true);
+        const entries = await Promise.all(
+            list.map(
+                async (p) => [p.id!, await projectOps.getStats(p.id!)] as const,
+            ),
+        );
+        if (seq === loadSeqRef.current) setStats(Object.fromEntries(entries));
     }, [loadProjects]);
+
+    useEffect(() => {
+        void loadGallery();
+    }, [loadGallery]);
+
+    // Drive에서 받아 DB가 바뀐 뒤. 에디터에서 넘어왔으면 메모리에 남은 작품 데이터도
+    // 다시 읽는다 — 안 그러면 그 작품을 다시 열 때 받기 전 내용이 그대로 보인다
+    const reloadAfterReplace = useCallback(async () => {
+        if (useEditorStore.getState().isInitialized) await loadData();
+        await loadGallery();
+    }, [loadData, loadGallery]);
 
     // 마지막으로 고친 씬이 있으면 그 자리로 연다 (대시보드 '이어 쓰기'와 같은 기준)
     const openProject = async (projectId: number) => {
@@ -104,6 +113,12 @@ export function WorksGallery() {
                         </button>
                     </div>
                 </div>
+
+                {/* Drive 백업은 모든 작품을 한 파일로 다루므로 목록에서 바로 올리고 받는다 */}
+                <DriveSync
+                    reloadAfterReplace={reloadAfterReplace}
+                    className="rounded-xl border border-zinc-200 bg-white px-4 py-3 sm:max-w-sm dark:border-zinc-800 dark:bg-zinc-950"
+                />
 
                 {ready && sorted.length === 0 ? (
                     <p className="rounded-xl border border-dashed border-zinc-300 py-16 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
