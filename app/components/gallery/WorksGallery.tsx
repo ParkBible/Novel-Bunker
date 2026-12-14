@@ -11,6 +11,7 @@ import { useTranslation } from "@/app/(shared)/i18n/TranslationProvider";
 import { HUB_URL, routes } from "@/app/(shared)/routes";
 import { useContentReplaceStore } from "@/app/(shared)/stores/contentReplaceStore";
 import { useEditorStore } from "@/app/(shared)/stores/editorStore";
+import { chapterHref } from "@/app/(shared)/utils/chapterOrder";
 import { recentScenes } from "../dashboard/dashboardUtils";
 import { WorkCard, type WorkStats } from "./WorkCard";
 
@@ -24,7 +25,6 @@ export function WorksGallery() {
         addProject,
         renameProject,
         deleteProject,
-        setActiveProject,
         setSelectedSceneId,
     } = useEditorStore();
 
@@ -93,21 +93,21 @@ export function WorksGallery() {
         const lastSceneChapter = chapters.find(
             (c) => c.id === lastScene?.chapterId,
         );
-        let chapterId = lastSceneChapter?.id ?? chapters[0]?.id;
-        if (chapterId === undefined) {
-            chapterId = await chapterOps.create(projectId, "1장");
+        const chapterId = lastSceneChapter?.id ?? chapters[0]?.id;
+        let href: string;
+        if (chapterId !== undefined) {
+            href = chapterHref(chapters, chapterId);
+        } else {
+            await chapterOps.create(projectId, "1장");
+            href = routes.chapter(projectId, 1);
         }
         setSelectedSceneId(lastSceneChapter ? (lastScene?.id ?? null) : null);
-        await setActiveProject(projectId);
-        router.push(routes.chapter(chapterId));
+        router.push(href);
     };
 
     const handleNewWork = async () => {
-        const { projectId, firstChapterId } = await addProject(
-            t("gallery_newWorkDefault"),
-        );
-        await setActiveProject(projectId);
-        router.push(routes.chapter(firstChapterId));
+        const { projectId } = await addProject(t("gallery_newWorkDefault"));
+        router.push(routes.chapter(projectId, 1));
     };
 
     const sorted = [...projects].sort((a, b) => a.order - b.order);

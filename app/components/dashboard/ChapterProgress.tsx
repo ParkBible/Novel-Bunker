@@ -3,8 +3,8 @@
 import { List } from "lucide-react";
 import Link from "next/link";
 import { useTranslation } from "@/app/(shared)/i18n/TranslationProvider";
-import { routes } from "@/app/(shared)/routes";
 import { useEditorStore } from "@/app/(shared)/stores/editorStore";
+import { chapterHref } from "@/app/(shared)/utils/chapterOrder";
 import { DashboardCard } from "./DashboardCard";
 import { stripTags } from "./dashboardUtils";
 
@@ -53,7 +53,7 @@ export function ChapterProgress() {
                 {chapterStats.map((stat) => (
                     <Link
                         key={stat.id}
-                        href={routes.chapter(stat.id)}
+                        href={chapterHref(chapters, stat.id)}
                         className="block rounded-md p-2 transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-900"
                     >
                         <div className="mb-1 flex items-center justify-between text-sm">

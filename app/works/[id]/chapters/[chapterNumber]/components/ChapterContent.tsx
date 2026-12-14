@@ -27,7 +27,6 @@ export function ChapterContent({ chapterId }: ChapterContentProps) {
         isInitialized,
         activeProjectId,
         loadData,
-        loadDataForChapter,
         updateChapterTitle,
         updateChapterMemo,
         selectedSceneId,
@@ -40,11 +39,6 @@ export function ChapterContent({ chapterId }: ChapterContentProps) {
     const [isEditingTitle, setIsEditingTitle] = useState(false);
     const [editedTitle, setEditedTitle] = useState("");
     const titleInputRef = useRef<HTMLInputElement>(null);
-
-    // 챕터 id로 소속 작품을 찾아 로드 (다른 작품의 챕터로 이동해도 안전)
-    useEffect(() => {
-        loadDataForChapter(chapterId);
-    }, [chapterId, loadDataForChapter]);
 
     const currentChapter = chapters.find((c) => c.id === chapterId);
     const chapterScenes = scenes.filter((s) => s.chapterId === chapterId);

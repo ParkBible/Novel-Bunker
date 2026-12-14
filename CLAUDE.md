@@ -37,8 +37,10 @@ NovelBunker는 Next.js 16 App Router 기반의 로컬 우선 소설 작성 에�
 - **ContextPanel** (우측): 선택된 씬 정보, AI 피드백
 
 ### 라우팅
-- `/` - 첫 번째 챕터로 리다이렉트
-- `/chapter/[id]` - 챕터 메인 에디터 뷰
+- `/` - 작품 목록
+- `/works/[id]` - 작품 개요(대시보드)
+- `/works/[id]/chapters/[chapterNumber]` - 챕터 에디터. 번호는 챕터 id가 아니라 그 작품 목차에서의 순서(1부터)라 순서를 바꾸면 주소도 바뀐다
+- `/chapter/[id]` - 예전 주소. 챕터 id로 찾아 새 주소로 넘긴다
 - 모든 경로는 `app/(shared)/routes.ts`에서 중앙 관리
 
 ### AI 연동
